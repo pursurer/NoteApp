@@ -20,11 +20,12 @@ The state handed in on 22 October 2026 is tagged `submitted-2026-10-22`.
 | Class 4 — integrity | HAOJIE SONG (2023905496) | [Signed CSV export](reports/class4-integrity.md) | HMAC-SHA256 on `/export.csv`, teacher page `/verify-export` |
 | Class 5 — HTTPS and password storage | HAOJIE SONG (2023905496); ANGRAN YU (2023900899) | [Lab 1 transit audit](reports/class5-lab1-transit-audit.md) ([PDF](reports/class5-lab1-transit-audit.pdf)) · [Lab 2 password audit](reports/class5-lab2-password-audit.md) ([PDF](reports/class5-lab2-password-audit.pdf)) | nginx with TLS (`nginx/`, `docker-compose.https.yml`); Argon2 with upgrade on login; MD5 cracking in `crack/` |
 | Class 6 — forge a token | HAOJIE SONG (2023905496) | [Forged token finding](reports/class6-forged-token.md) | — (attack on the unfixed app) |
-| Class 7 — fix the login | HAOJIE SONG (2023905496) | [Login fix and audit](reports/class7-login-fix.md) | `verify_jwt` accepts only HS256; long random `JWT_SECRET` in `docker-compose.yml`, no default in the code |
+| Class 7 — fix the login | HAOJIE SONG (2023905496) | [Login fix and audit](reports/class7-login-fix.md) | `verify_jwt` accepts only HS256; long random `JWT_SECRET`, no default in the code (moved to `.env` and replaced in Class 12) |
 | Class 8 — IDOR fix | HAOJIE SONG (2023905496) | [IDOR fix and proof](reports/class8-idor-fix.md) | `/api/notes/<id>` checks ownership on the server; teachers and admins may read any note; other cross-user reads return 404 |
 | Class 9 — injection fix | HAOJIE SONG (2023905496) | [Injection fix and proof](reports/class9-injection-fix.md) | `login` uses a parameterised query (`%s` + tuple); `admin_ping` runs `subprocess.run(["ping", "-c", "1", host])` without a shell |
 | Class 10 — stored XSS fix | HAOJIE SONG (2023905496) | [Stored XSS fix and proof](reports/class10-stored-xss-fix.md) | `dashboard.html` and `teacher.html` no longer switch autoescaping off, so a grade comment is shown as text and never run |
 | Class 11 — CSRF fix | HAOJIE SONG (2023905496) | [CSRF fix and proof](reports/class11-csrf-fix.md) | one `secrets.token_urlsafe` token per session, checked on every POST except `login`; hidden `csrf_token` field in every POST form; `SameSite=Lax` cookie |
+| Class 12 — secrets and least privilege | HAOJIE SONG (2023905496) | [Secrets, permissions and Docker fix](reports/class12-secrets-least-privilege.md) | three new secrets in `.env` (not in Git), `${...}` in `docker-compose.yml`, no defaults in `app.py`; the container runs as `notesapp`, log `0640`, no `config.env`, no backup file |
 
 After Class 5 the app runs on plain HTTP again, as the lab's cleanup step asks.
 Passwords stay stored with Argon2: each seeded account upgrades at its next successful login.
@@ -36,8 +37,12 @@ You need Docker with the Compose plugin.
 ```
 git clone git@github.com:KristenPire/NoteApp.git notesapp
 cd notesapp
+cp .env.example .env     # then fill in the three values
 docker compose up
 ```
+
+`.env` holds `POSTGRES_PASSWORD`, `JWT_SECRET` and `SECRET_KEY`. Make each value with
+`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Git ignores this file; never commit it.
 
 The first start builds the image, launches PostgreSQL, and loads the seed data
 automatically. When it is ready, open:
@@ -61,10 +66,18 @@ comment encryption (volume `commentkey`) and one for the CSV HMAC (volume `csvhm
 and encrypts the existing comments before it serves requests. These keys are never printed
 or committed.
 
-The login-token secret `JWT_SECRET` (Class 7) is a long random value from
-`secrets.token_urlsafe(32)`, set in `docker-compose.yml`. The app has no default and does not
-start without it. Committing it is fine for this lab only: in real life the secret comes from
-a secrets store, never from a committed file. Keep the key volumes with the database volume: deleting a key makes the
+The database password, the login-token secret `JWT_SECRET` and the session key `SECRET_KEY` come from `.env`
+(Class 12). The app has no default and does not start without them; in production they come from a secrets store.
+A new `POSTGRES_PASSWORD` does not change an existing database: also run `ALTER USER notesapp PASSWORD '...'` in `db`.
+
+The container runs as `notesapp`. Key volumes created before Class 12 belong to root; hand them over once:
+
+```
+docker compose build web
+docker compose run --rm --no-deps --user root --entrypoint chown web -R notesapp:notesapp /run/notesapp-secrets /run/notesapp-export
+```
+
+Keep the key volumes with the database volume: deleting a key makes the
 encrypted comments unreadable or invalidates older signed exports.
 
 Run the checks in the running web container:

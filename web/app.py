@@ -28,13 +28,13 @@ from flask import (
 )
 
 # --- Configuration ------------------------------------------------------------
-# All configuration comes from the environment (set in docker-compose.yml).
+# All configuration comes from the environment (docker-compose.yml; secret values from .env).
 DB_HOST = os.environ.get("DB_HOST", "db")
 DB_NAME = os.environ.get("DB_NAME", "notesapp")
 DB_USER = os.environ.get("DB_USER", "notesapp")
-DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "notesapp_pg_pw_2024")
-JWT_SECRET = os.environ["JWT_SECRET"]   # required; no weak default
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-session-key")
+DB_PASSWORD = os.environ["POSTGRES_PASSWORD"]
+JWT_SECRET = os.environ["JWT_SECRET"]
+SECRET_KEY = os.environ["SECRET_KEY"]
 
 app = Flask(__name__)
 ph = PasswordHasher()

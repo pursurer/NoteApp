@@ -44,7 +44,7 @@ class JwtTests(unittest.TestCase):
 
     def test_old_secret_and_tampered_payload_are_rejected(self):
         header = {"alg": "HS256", "typ": "JWT"}
-        self.assertIsNone(self.module.verify_jwt(token(header, TEACHER, "s3cr3t")))
+        self.assertIsNone(self.module.verify_jwt(token(header, TEACHER, "an-old-weak-secret")))
         genuine = self.module.make_jwt({"user_id": 6, "username": "alice", "role": "student"})
         h, _, sig = genuine.split(".")
         forged_payload = b64(json.dumps(TEACHER).encode())
@@ -53,7 +53,7 @@ class JwtTests(unittest.TestCase):
     def test_forged_token_cannot_read_a_note(self):
         client = self.module.app.test_client()
         response = client.get("/api/notes/3", headers={
-            "Authorization": "Bearer " + token({"alg": "HS256"}, TEACHER, "s3cr3t")})
+            "Authorization": "Bearer " + token({"alg": "HS256"}, TEACHER, "an-old-weak-secret")})
         self.assertEqual(401, response.status_code)
         self.assertEqual({"error": "unauthorized"}, response.json)
 
