@@ -15,6 +15,7 @@ import hashlib
 import subprocess
 
 from csv_integrity import CsvIntegrity, CsvIntegrityError
+from login_limiter import LoginLimiter
 
 from comment_crypto import CommentCipher, CommentIntegrityError
 
@@ -24,7 +25,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from flask import (
     Flask, request, session, redirect, url_for,
-    render_template, Response, jsonify, abort,
+    render_template, Response, jsonify, abort, make_response,
 )
 
 # --- Configuration ------------------------------------------------------------
@@ -74,6 +75,19 @@ COMMENT_CIPHER = CommentCipher.from_environment()
 @app.errorhandler(CommentIntegrityError)
 def invalid_comment(_error):
     return jsonify({"error": "Comment verification failed."}), 500
+
+
+# Class 13: limits on wrong passwords, per account and per address (flaw #9).
+LIMITER = LoginLimiter()
+
+
+def client_address():
+    """The caller's address. Behind nginx (X-Real-IP) only if the operator says the proxy is trusted."""
+    if os.environ.get("NOTESAPP_TRUST_X_REAL_IP") == "1":
+        forwarded = request.headers.get("X-Real-IP", "").strip()
+        if forwarded:
+            return forwarded
+    return request.remote_addr or "unknown"
 
 
 CSV_INTEGRITY = CsvIntegrity.from_environment()
@@ -193,6 +207,15 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "")
         password = request.form.get("password", "")
+        # Class 13: count the tries. Over a limit, refuse before the password is looked at.
+        address = client_address()
+        wait = LIMITER.seconds_to_wait(username, address)
+        if wait:
+            log(f"login throttled username={username!r} address={address} wait={wait}s")
+            response = make_response(render_template(
+                "login.html", error=f"Too many failed attempts. Try again in {wait} seconds."), 429)
+            response.headers["Retry-After"] = str(wait)
+            return response
         # Flaw #8 fix: parameterised query. The username goes in as data (%s),
         # never glued into the SQL. The password is checked below with Argon2.
         query = "SELECT id, username, role, password FROM users WHERE username = %s"
@@ -226,6 +249,7 @@ def login():
         finally:
             conn.close()
         if authenticated:
+            LIMITER.record_success(username)
             session["user_id"] = row["id"]
             session["username"] = row["username"]
             session["role"] = row["role"]
@@ -237,7 +261,8 @@ def login():
             return redirect(url_for("index"))
         if not error:
             error = "Invalid credentials."
-        log(f"login failure username={username!r}")
+        LIMITER.record_failure(username, address)
+        log(f"login failure username={username!r} address={address}")
     return render_template("login.html", error=error)
 
 

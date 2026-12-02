@@ -26,6 +26,7 @@ The state handed in on 22 October 2026 is tagged `submitted-2026-10-22`.
 | Class 10 — stored XSS fix | HAOJIE SONG (2023905496) | [Stored XSS fix and proof](reports/class10-stored-xss-fix.md) | `dashboard.html` and `teacher.html` no longer switch autoescaping off, so a grade comment is shown as text and never run |
 | Class 11 — CSRF fix | HAOJIE SONG (2023905496) | [CSRF fix and proof](reports/class11-csrf-fix.md) | one `secrets.token_urlsafe` token per session, checked on every POST except `login`; hidden `csrf_token` field in every POST form; `SameSite=Lax` cookie |
 | Class 12 — secrets and least privilege | HAOJIE SONG (2023905496) | [Secrets, permissions and Docker fix](reports/class12-secrets-least-privilege.md) | three new secrets in `.env` (not in Git), `${...}` in `docker-compose.yml`, no defaults in `app.py`; the container runs as `notesapp`, log `0640`, no `config.env`, no backup file |
+| Class 13 — count the tries | HAOJIE SONG (2023905496) | [Count the tries](reports/class13-count-the-tries.md) | `login_limiter.py`: 5 wrong passwords per account and 20 per address in 300 s, then `429` + `Retry-After` before the password is checked |
 
 After Class 5 the app runs on plain HTTP again, as the lab's cleanup step asks.
 Passwords stay stored with Argon2: each seeded account upgrades at its next successful login.
@@ -83,7 +84,7 @@ encrypted comments unreadable or invalidates older signed exports.
 Run the checks in the running web container:
 
 ```
-docker compose exec -T -e NOTESAPP_RUN_APP_TESTS=1 web python runtime.py python -m unittest test_comment_encryption test_csv_integrity test_key_config test_password_storage test_jwt test_csrf -v
+docker compose exec -T -e NOTESAPP_RUN_APP_TESTS=1 web python runtime.py python -m unittest test_comment_encryption test_csv_integrity test_key_config test_password_storage test_jwt test_csrf test_login_limiter -v
 ```
 
 The tests create and remove temporary notes and test accounts; the seeded rows stay.
